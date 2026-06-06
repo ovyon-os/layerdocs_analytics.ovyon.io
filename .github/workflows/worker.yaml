@@ -1,0 +1,47 @@
+name: Worker
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    name: Publish
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Set wrangler version
+        id: wrangler
+        run: echo "version=$(jq -r .devDependencies.wrangler package.json | cut -c2-)" >> "$GITHUB_OUTPUT"
+
+      - name: Install packages
+        run: script/bootstrap
+
+      - name: Set environment
+        id: environment
+        run: |
+          branch=$(echo "${{ github.ref }}" | awk -F"/" '{print $NF}' )
+          environment="dev"
+
+          if [[ "${branch}" == "main" ]]; then
+            environment="production"
+          fi
+          echo "environment=${environment}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish ${{ steps.environment.outputs.environment }} worker
+        uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65 # v3.14.1
+        with:
+          apiToken: ${{ secrets.CF_WORKER_API_TOKEN }}
+          workingDirectory: "worker"
+          packageManager: yarn
+          wranglerVersion: ${{ steps.wrangler.outputs.version }}
+          command: deploy --env=${{ steps.environment.outputs.environment }}
